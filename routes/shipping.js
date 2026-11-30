@@ -4254,7 +4254,9 @@ router.post('/estimate', express.json(), async (req, res) => {
         const rates = ((r.data && r.data.rates) || []).map(x => {
             const amount = parseInt(x.total_price, 10) / 100;
             const usd = x.currency === 'USD' ? amount : amount * fx;
-            return { name: x.service_name, usd: Math.round(usd * 100) / 100, min_date: String(x.min_delivery_date || '').slice(0, 10), max_date: String(x.max_delivery_date || '').slice(0, 10) };
+            // note: the duties line from checkout (Michael, 1 Dec 2026), so the product page says the same thing
+            const note = (String(x.description || '').match(/Import taxes and duties (included|excluded)\./) || [''])[0];
+            return { name: x.service_name, usd: Math.round(usd * 100) / 100, min_date: String(x.min_delivery_date || '').slice(0, 10), max_date: String(x.max_delivery_date || '').slice(0, 10), note };
         }).sort((a, b) => a.usd - b.usd);
         res.set('Cache-Control', 'no-store');
         res.json({ country: cc, postal_code: pc, quantity: qty, rates, fx_cny_usd: fx });
