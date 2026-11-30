@@ -229,6 +229,20 @@ function usTerritory(dest) {
     return null;
 }
 
+// Does BuckyDrop's line cover the import taxes and duties (Michael, 1 Dec 2026)? From the raw carriage-list record:
+// isTariffCover = 1, a "Duty-Prepaid" / "Prepaid Duties" line name, or a feature text saying the duties are prepaid or
+// collected up front (EUB: 25% deposit; 4PX: 5% tax collected). Couriers say "the recipient must ... pay taxes".
+// Anything unclear counts as excluded, so a buyer is never told duties are paid when they might not be.
+function dutiesIncluded(route) {
+    const r = (route && (route.route || route._debug_original_route)) || {};
+    if (Number(r.isTariffCover) === 1) return true;
+    const name = `${r.serviceName || ''} ${route.service_name || ''}`;
+    if (/Duty-?Prepaid|Prepaid\s+Duties/i.test(name)) return true;
+    const f = String(r.feature || '');
+    if (/recipient (must|needs to)[^.]*pay taxes|customers? should bear/i.test(f)) return false;
+    return /pre-?collected for customs duties|collected as tax|duties[^.]{0,40}prepaid|tax-?free line|duty-?free line/i.test(f);
+}
+
 function checkoutName(name) {
     const hit = CHECKOUT_NAMES.find(([re]) => re.test(name || ''));
     return hit ? hit[1] : name;
@@ -3394,8 +3408,11 @@ router.post('/carrier-service', express.json({ limit: '10mb' }), quoteLog.captur
             const prev = byCheckoutName.get(shown);
             if (!prev || route.priceFinal < prev.priceFinal) byCheckoutName.set(shown, route);
         }
+        // Michael, 1 Dec 2026: Australia gets no UPS or DHL options (and no duties wording, below).
+        const destCcAll = String(rateData?.destination?.country_code || rateData?.destination?.country || '').toUpperCase();
         const checkoutRoutes = [...byCheckoutName.entries()]
             .map(([shown, route]) => ({ ...route, checkout_name: shown }))
+            .filter(r => !(destCcAll === 'AU' && /\b(UPS|DHL)\b/i.test(`${r.checkout_name} ${r.service_name}`)))
             .sort((a, b) => a.priceFinal - b.priceFinal);
 
         // US$25 off shipping: subtotal from Shopify's item prices (cents, request currency) in USD.
@@ -3437,11 +3454,10 @@ router.post('/carrier-service', express.json({ limit: '10mb' }), quoteLog.captur
                     if (offCny && isCheapest) parts.push(`US$${FREE_SHIP_MAX_USD} shipping credit applied.`);
                     const nParcels = route.route && route.route.splitParcels;
                     if (nParcels > 1) parts.push(`Ships as ${nParcels} parcels.`);
-                    // Michael, 24 Nov 2026: US orders on DHL or UPS carry a duties note (reverses the 18 Nov removal
-                    // for this case only). Not on "duties paid" lines.
-                    const destCc = String(rateData?.destination?.country_code || rateData?.destination?.country || '').toUpperCase();
-                    if (destCc === 'US' && /^(DHL|UPS)\b/.test(route.checkout_name || '') && !/duties paid/i.test(route.checkout_name || '')) {
-                        parts.push('This shipping method has a higher chance of paying import taxes and duties.');
+                    // Michael, 1 Dec 2026 (replaces the 24 Nov US DHL/UPS note): every option outside Australia says
+                    // whether import taxes and duties are included, from BuckyDrop's own route data. Australia: no wording.
+                    if (destCcAll !== 'AU') {
+                        parts.push(dutiesIncluded(route) ? 'Import taxes and duties included.' : 'Import taxes and duties excluded.');
                     }
                     return parts.length ? { description: parts.join(' ') } : {};
                 })(),
