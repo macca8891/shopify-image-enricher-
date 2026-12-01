@@ -4232,7 +4232,24 @@ async function cnyToUsd() {
     }
     return fxCache.rate || 0.14;
 }
+// Michael, 1 Dec 2026: a UAE crawler ran the product page calculator on 11,000+ products in 4 days (12,073 of
+// 12,205 estimates). Cap estimates per IP: a shopper checks a handful of products, a crawler checks thousands.
+const ESTIMATE_IP_MAX = 30, ESTIMATE_IP_WINDOW_MS = 60 * 60 * 1000;
+const estimateHits = new Map();   // ip -> [timestamps]
+const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|python|curl|wget|scrapy|httpclient|java\/|go-http/i;
+function estimateAllowed(req) {
+    const ua = String(req.headers['user-agent'] || '');
+    if (!ua || BOT_UA.test(ua)) return false;
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim() || 'unknown';
+    const now = Date.now();
+    const list = (estimateHits.get(ip) || []).filter(t => now - t < ESTIMATE_IP_WINDOW_MS);
+    if (list.length >= ESTIMATE_IP_MAX) { estimateHits.set(ip, list); return false; }
+    list.push(now); estimateHits.set(ip, list);
+    if (estimateHits.size > 20000) estimateHits.clear();
+    return true;
+}
 router.post('/estimate', express.json(), async (req, res) => {
+    if (!estimateAllowed(req)) return res.status(429).json({ error: 'Too many shipping estimates. Ask us for a quote.' });
     try {
         const { country, product_id, variant_id, quantity, grams, postal_code } = req.body || {};
         const pc = String(postal_code || '').trim().slice(0, 12);
