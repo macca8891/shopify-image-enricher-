@@ -152,7 +152,7 @@ function getLastGood(key) {
 // so the checkout dates run from order day to door. It was 0 from 22 Oct, and order
 // #161023 arrived on the last day of a transit-only window and the customer called it slow.
 const PROCESSING_DAYS_MIN = 2;
-const PROCESSING_DAYS_MAX = 7;
+const PROCESSING_DAYS_MAX = 5;   // Michael 14 Dec 2026: "Change it to 2-5 not 7 days"
 
 // BuckyDrop's transit figures are CALENDAR days, not business days (Michael, 23 Oct 2026,
 // from BuckyDrop's own shipping calculator, which labels every route plainly as "days":
@@ -3438,7 +3438,7 @@ router.post('/carrier-service', express.json({ limit: '10mb' }), quoteLog.captur
             const priceCents = Math.round(priceWithBuffer * 100);
             logger.info(`    Route: ${route.service_name} | Price: ${route.priceFinal.toFixed(2)} ${route.currency} → ${priceWithBuffer.toFixed(2)} ${route.currency} (+13%) = ${priceCents} cents`);
             
-            // Delivery window = processing time (PROCESSING_DAYS_*, 2 to 7 calendar days) + the route's transit.
+            // Delivery window = processing time (PROCESSING_DAYS_*, 2 to 5 calendar days) + the route's transit.
             // Shopify ignores a bare date here; it needs "YYYY-MM-DD HH:MM:SS +0000".
             // Transit is BuckyDrop's own calendar-day figure (see addCalendarDays above).
             const destToday = destinationToday(rateData?.destination?.country_code || rateData?.destination?.country);
